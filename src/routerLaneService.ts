@@ -1,5 +1,8 @@
 import { EventEmitter } from "node:events";
-import type { ChatLanguageModelProvider } from "./byokSetup";
+import {
+  firstClassroomModelId,
+  type ChatLanguageModelProvider,
+} from "./byokSetup";
 import { clearClassroomConnection } from "./clearClassroomConnection";
 import {
   CLASSROOM_CHAT_LM_SECRET_KEY,
@@ -50,6 +53,8 @@ export type RouterLaneActionResult = {
   needsReload: boolean;
   /** Host Full Restart CTA without treating the action as success. */
   offerRestart?: boolean;
+  /** VCRouter model id to select in Chat after a successful connect. */
+  classroomModelId?: string;
 };
 
 type OpenExternal = (url: string) => Thenable<boolean>;
@@ -443,7 +448,10 @@ export class RouterLaneService {
     this.status = "ready";
     this.detail = classroomApiKeyReadyDetail();
     this.emit();
-    return { needsReload: sessionModels !== undefined };
+    return {
+      needsReload: sessionModels !== undefined,
+      classroomModelId: firstClassroomModelId(sessionModels),
+    };
   }
 
   private failRedeem(err: unknown): RouterLaneActionResult {

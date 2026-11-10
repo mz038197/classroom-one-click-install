@@ -152,11 +152,10 @@ export function applyApiKeyToTemplate(
   });
 }
 
-/** VCRouter model ids, for Allowlist sync diffs. */
-export function classroomModelSignature(
+/** VCRouter models in Router order, as [provider key, model id]. */
+function* classroomModelEntries(
   providers: ChatLanguageModelProvider[] | null | undefined,
-): string {
-  const ids: string[] = [];
+): Generator<[string, string]> {
   for (const provider of providers ?? []) {
     if (!provider || typeof provider !== "object") {
       continue;
@@ -170,11 +169,29 @@ export function classroomModelSignature(
       }
       const id = (model as Record<string, unknown>).id;
       if (typeof id === "string" && id) {
-        ids.push(`${providerKey(provider)}\0${id}`);
+        yield [providerKey(provider), id];
       }
     }
   }
-  return ids.sort().join("\n");
+}
+
+/** First VCRouter model id — the one Chat should switch to after connect. */
+export function firstClassroomModelId(
+  providers: ChatLanguageModelProvider[] | null | undefined,
+): string | undefined {
+  for (const [, id] of classroomModelEntries(providers)) {
+    return id;
+  }
+  return undefined;
+}
+
+/** VCRouter model ids, for Allowlist sync diffs. */
+export function classroomModelSignature(
+  providers: ChatLanguageModelProvider[] | null | undefined,
+): string {
+  return Array.from(classroomModelEntries(providers), ([key, id]) => `${key}\0${id}`)
+    .sort()
+    .join("\n");
 }
 
 export function mergeByokConfig(

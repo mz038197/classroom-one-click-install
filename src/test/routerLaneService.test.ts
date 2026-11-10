@@ -568,6 +568,51 @@ describe("RouterLaneService", () => {
     assert.equal(lane.getView().status, "ready");
   });
 
+  it("connect returns the first Session VCRouter model to select in Chat", async () => {
+    const client = stubClient({
+      fetchChatLanguageModelsTemplate: async () => [
+        {
+          name: "OtherRouter",
+          vendor: "customendpoint",
+          models: [{ id: "not-classroom" }],
+        },
+        {
+          name: "VCRouter",
+          vendor: "customendpoint",
+          models: [{ id: "vcr-auto" }, { id: "ollama_cloud@mini:cloud" }],
+        },
+      ],
+      redeemWithNickname: async () => ({
+        api_key: "vcr_sk_pick",
+        session: { class_name: "Demo", name: "Week 1" },
+      }),
+    });
+    const { options } = byokOptions();
+    const lane = new RouterLaneService(client, options);
+    lane.setInviteCode("ABC12345");
+    lane.setNickname("Ada");
+    const result = await lane.nicknameRedeemAndSetup();
+    assert.equal(result.classroomModelId, "vcr-auto");
+  });
+
+  it("connect returns no model to select when the Session has no VCRouter models", async () => {
+    const client = stubClient({
+      fetchChatLanguageModelsTemplate: async () => [
+        { name: "VCRouter", vendor: "customendpoint", models: [] },
+      ],
+      redeemWithNickname: async () => ({
+        api_key: "vcr_sk_none",
+        session: { class_name: "Demo", name: "Week 1" },
+      }),
+    });
+    const { options } = byokOptions();
+    const lane = new RouterLaneService(client, options);
+    lane.setInviteCode("ABC12345");
+    lane.setNickname("Ada");
+    const result = await lane.nicknameRedeemAndSetup();
+    assert.equal(result.classroomModelId, undefined);
+  });
+
   it("redeems when an unauthenticated Router Model Template GET would fail", async () => {
     let redeemed = false;
     const client = stubClient({

@@ -9,6 +9,8 @@ export const PENDING_HOST_BYOK_STATE_KEY = "pendingHostByok";
 export type PendingHostByok = {
   extensionId: string;
   userDir: string;
+  /** VCRouter model to select in Chat once VS Code is back up. */
+  classroomModelId?: string;
 };
 
 /**
