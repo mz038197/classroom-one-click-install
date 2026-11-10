@@ -31,7 +31,13 @@ import {
   RUN_INSTALL_ACTION_COMMAND,
 } from "./sidebarCommands";
 import { SidebarWebviewProvider } from "./sidebarWebviewProvider";
-import { selectClassroomChatModel } from "./selectClassroomChatModel";
+import {
+  CHAT_DEFAULT_MODEL_SETTING,
+  applyClassroomDefaultModel,
+  restoreClassroomDefaultModel,
+  type ClassroomDefaultModelPorts,
+  type ClassroomDefaultModelRecord,
+} from "./classroomDefaultModel";
 import { copyClassroomApiKey } from "./copyClassroomApiKey";
 import { copyLessonSnippet } from "./copyLessonSnippet";
 import {
@@ -45,9 +51,8 @@ import {
 const API_KEY_SECRET = "classroomApiKey";
 
 const BYOK_RESTART_MESSAGE =
-  "BYOK 已寫入。請重新啟動 VS Code（勿只按重載視窗），重開後會自動切到 VCRouter 模型。";
-/** Conversation restore lands ~3s after startup; re-select after it. */
-const RESELECT_AFTER_RESTORE_MS = 5000;
+  "BYOK 已寫入。請重新啟動 VS Code（勿只按重載視窗），重開後新對話會自動使用 VCRouter 模型。";
+const CLASSROOM_DEFAULT_MODEL_STATE_KEY = "classroomDefaultModel";
 const CLEAR_RESTART_MESSAGE =
   "已清除課堂連線。請重新啟動 VS Code，變更才會穩定生效。";
 const CLEAR_BUSY_RESTART_MESSAGE = clearClassroomConnectionBusyMessage();
@@ -103,23 +108,45 @@ export function activate(context: vscode.ExtensionContext): void {
 
   let catalogWatcher: vscode.FileSystemWatcher | undefined;
 
-  const markPendingHostByok = async (
-    classroomModelId: string | undefined,
-  ): Promise<void> => {
+  const markPendingHostByok = async (): Promise<void> => {
     const pending: PendingHostByok = {
       extensionId: context.extension.id,
       userDir: resolveUserDir(),
-      classroomModelId,
     };
     await context.globalState.update(PENDING_HOST_BYOK_STATE_KEY, pending);
   };
 
-  const selectChatModel = (modelId: string | undefined) =>
-    selectClassroomChatModel({
-      modelId,
-      executeCommand: (command, args) =>
-        vscode.commands.executeCommand(command, args),
-    });
+  const defaultModelPorts: ClassroomDefaultModelPorts = {
+    getSetting: () =>
+      vscode.workspace
+        .getConfiguration()
+        .inspect<string>(CHAT_DEFAULT_MODEL_SETTING)?.globalValue,
+    setSetting: (value) =>
+      vscode.workspace
+        .getConfiguration()
+        .update(
+          CHAT_DEFAULT_MODEL_SETTING,
+          value,
+          vscode.ConfigurationTarget.Global,
+        ),
+    getRecord: () =>
+      context.globalState.get<ClassroomDefaultModelRecord>(
+        CLASSROOM_DEFAULT_MODEL_STATE_KEY,
+      ),
+    setRecord: (record) =>
+      context.globalState.update(CLASSROOM_DEFAULT_MODEL_STATE_KEY, record),
+  };
+
+  const applyDefaultModel = async (modelId: string | undefined): Promise<void> => {
+    if (!modelId) {
+      return;
+    }
+    try {
+      await applyClassroomDefaultModel(defaultModelPorts, modelId);
+    } catch {
+      // Students can still pick VCRouter by hand; never block connect on this.
+    }
+  };
 
   const offerFullRestart = async (message: string): Promise<void> => {
     const choice = await vscode.window.showInformationMessage(
@@ -153,13 +180,10 @@ export function activate(context: vscode.ExtensionContext): void {
     markPending: boolean,
   ): Promise<void> => {
     refreshUi();
-    if (result.classroomModelId) {
-      // VS Code does not switch to BYOK models that appear mid-session.
-      void selectChatModel(result.classroomModelId);
-    }
+    await applyDefaultModel(result.classroomModelId);
     if (result.needsReload) {
       if (markPending) {
-        await markPendingHostByok(result.classroomModelId);
+        await markPendingHostByok();
       }
       await offerFullRestart(restartMessage);
       return;
@@ -215,6 +239,11 @@ export function activate(context: vscode.ExtensionContext): void {
             PENDING_HOST_BYOK_STATE_KEY,
             undefined,
           );
+          try {
+            await restoreClassroomDefaultModel(defaultModelPorts);
+          } catch {
+            // Leftover chat.defaultModel is harmless once VCRouter is gone.
+          }
         }
         reloadCatalog();
         await afterRouterAction(
@@ -278,6 +307,7 @@ export function activate(context: vscode.ExtensionContext): void {
     void (async () => {
       await courseLane.reload();
       const result = await routerLane.syncSessionModels();
+      await applyDefaultModel(result.classroomModelId);
       refreshUi();
       if (result.needsReload) {
         await offerFullRestart(BYOK_RESTART_MESSAGE);
@@ -372,21 +402,6 @@ export function activate(context: vscode.ExtensionContext): void {
     const pending = context.globalState.get<PendingHostByok>(
       PENDING_HOST_BYOK_STATE_KEY,
     );
-    if (pending?.classroomModelId) {
-      // Restoring the last conversation can switch back to its old model a few
-      // seconds after startup, so select again once that has settled.
-      const modelId = pending.classroomModelId;
-      // One-shot: if the Host secret finalize fails and the marker stays, later
-      // startups must not keep overriding the student's own model pick.
-      await context.globalState.update(PENDING_HOST_BYOK_STATE_KEY, {
-        ...pending,
-        classroomModelId: undefined,
-      });
-      void selectChatModel(modelId).then(async () => {
-        await new Promise((resolve) => setTimeout(resolve, RESELECT_AFTER_RESTORE_MS));
-        await selectChatModel(modelId);
-      });
-    }
     const finalized = await finalizePendingHostByok({
       pending,
       getApiKey: () => Promise.resolve(context.secrets.get(API_KEY_SECRET)),

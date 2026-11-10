@@ -82,7 +82,11 @@ _Avoid_: 全班共用 key 的額度, open_registration, 用此上限去限制 Go
 
 **Session Model Allowlist**:
 老師在 Portal 的 Session 設定頁、為單一 Class Session 策展的可用模型子集。Codex App 的 Model Switch 在 Classroom 態使用的就是這份清單。候選只能來自 Router Model Template 裡已有的模型 id；本期不另做建議短清單、Class 預設清單或依上游整包勾選。未設定時視同允許 template 全集；明確存成空清單則不允許任何課堂模型。學生端與備援腳本打同一支 `GET /extension/chat-language-models`：帶 Classroom API Key 時回傳該寫入的 VCRouter 模型（未設定＝template 全集，空清單＝沒有模型）；擴充不自己解釋未設定／空。拉取時機與 Course Catalog 相同：兌換成功後、啟動且已有 key、手動重新載入／再試；不輪詢、不推送。Allowlist 上但不在 Template 的 id 只寫交集。BYOK Setup 把本機 VCRouter 模型同步成此清單（不在清單上的刪掉）。Router 對該 Session 的 Classroom API Key 也拒絕清單外的模型。Portal 備援 `install-vscode-models.cmd` 寫入同一份清單。不是 Install Action，也不是 Lesson Snippet，不寫進 Course Catalog。側邊欄不另列可用模型。
-_Avoid_: 預設模型, 用來隱藏學生其他 provider, Class 層級共用清單, 擴充內建寫死的模型表, 新的 Action Kind, 塞進 Course Catalog YAML, 只改 Copilot 清單、router 不拒, 學生自己的 OpenRouter／Ollama 當候選來源, 全站第二層建議清單, 輪詢或老師一按推送到學生, 備援腳本寫 template 全集而不看 Allowlist, 另開 session-model-allowlist GET, 把 Allowlist 塞進兌換回應, 帶 key 的 GET 失敗就改寫 template 全集
+_Avoid_: 把 Allowlist 本身當成預設模型（預設見 Classroom Default Model）, 用來隱藏學生其他 provider, Class 層級共用清單, 擴充內建寫死的模型表, 新的 Action Kind, 塞進 Course Catalog YAML, 只改 Copilot 清單、router 不拒, 學生自己的 OpenRouter／Ollama 當候選來源, 全站第二層建議清單, 輪詢或老師一按推送到學生, 備援腳本寫 template 全集而不看 Allowlist, 另開 session-model-allowlist GET, 把 Allowlist 塞進兌換回應, 帶 key 的 GET 失敗就改寫 template 全集
+
+**Classroom Default Model**:
+連線期間，使用者層級 VS Code 設定 `chat.defaultModel` 指向 Session Model Allowlist 的第一個 VCRouter 模型 id，使新開的 Chat 對話自動使用課堂模型；已有內容的舊對話維持它自己的模型。寫入前記住學生原本的值（擴充存在 globalState，VansPod 存在 journal）；Clear Classroom Connection（VansPod 為切回 Native／結束）時，只有設定仍是我們寫的值才還原原值或刪除，學生自己改過就不動。Allowlist 同步改變第一個模型時跟著更新。擴充與 VansPod 用同一規則。見 [ADR 0018](./docs/adr/0018-classroom-default-model.md)。
+_Avoid_: 用 `workbench.action.chat.open` 或改 `state.vscdb` 強切目前對話, 重啟後猜時間再選一次, 清除時無條件刪掉學生自己設的 `chat.defaultModel`, 擴充與 VansPod 各用一套切換方式
 
 **Invite Code**:
 老師為某一課堂發出、給學生兌換用的短碼；學生只在擴充內輸入，不經深連結或開啟登入的 URL 傳遞。凡思 Router 上空白邀請碼或空白 Classroom Nickname 都不可開始 Nickname Redeem；Sign-in Handoff 為備援。Portal 網頁兌換仍要 Google，不是 Nickname Redeem。有效邀請碼即可入場，威脅模型弱於「Google＋碼」；rate limit 仍非本擴充範圍。

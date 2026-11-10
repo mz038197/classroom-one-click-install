@@ -53,7 +53,7 @@ export type RouterLaneActionResult = {
   needsReload: boolean;
   /** Host Full Restart CTA without treating the action as success. */
   offerRestart?: boolean;
-  /** VCRouter model id to select in Chat after a successful connect. */
+  /** First VCRouter model of the Session Model Allowlist — the Classroom Default Model. */
   classroomModelId?: string;
 };
 
@@ -358,7 +358,10 @@ export class RouterLaneService {
         result !== null &&
         "classroomModelsChanged" in result &&
         Boolean(result.classroomModelsChanged);
-      return { needsReload: changed };
+      return {
+        needsReload: changed,
+        classroomModelId: firstClassroomModelId(sessionModels),
+      };
     } catch {
       return { needsReload: false };
     }

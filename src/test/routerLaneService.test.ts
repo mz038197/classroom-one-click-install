@@ -740,6 +740,28 @@ describe("RouterLaneService", () => {
     assert.equal(unchanged.needsReload, false);
   });
 
+  it("syncSessionModels returns the first VCRouter model so the default can follow the Allowlist", async () => {
+    const { secrets, options } = byokOptions({
+      writeByok: async () => ({
+        path: "/tmp/Code/User/chatLanguageModels.json",
+        classroomModelsChanged: true,
+      }),
+    });
+    secrets.set("classroomApiKey", "vcr_sk_sync");
+    const client = stubClient({
+      fetchChatLanguageModelsTemplate: async () => [
+        {
+          name: "VCRouter",
+          vendor: "customendpoint",
+          models: [{ id: "ollama_cloud@mini:cloud" }, { id: "vcr-auto" }],
+        },
+      ],
+    });
+    const lane = new RouterLaneService(client, options);
+    const result = await lane.syncSessionModels();
+    assert.equal(result.classroomModelId, "ollama_cloud@mini:cloud");
+  });
+
   it("syncSessionModels does not overwrite models when the Allowlist GET fails", async () => {
     let writes = 0;
     const { secrets, options } = byokOptions({
