@@ -85,7 +85,7 @@ _Avoid_: 全班共用 key 的額度, open_registration, 用此上限去限制 Go
 _Avoid_: 把 Allowlist 本身當成預設模型（預設見 Classroom Default Model）, 用來隱藏學生其他 provider, Class 層級共用清單, 擴充內建寫死的模型表, 新的 Action Kind, 塞進 Course Catalog YAML, 只改 Copilot 清單、router 不拒, 學生自己的 OpenRouter／Ollama 當候選來源, 全站第二層建議清單, 輪詢或老師一按推送到學生, 備援腳本寫 template 全集而不看 Allowlist, 另開 session-model-allowlist GET, 把 Allowlist 塞進兌換回應, 帶 key 的 GET 失敗就改寫 template 全集
 
 **Classroom Default Model**:
-連線期間，使用者層級 VS Code 設定 `chat.defaultModel` 指向 Session Model Allowlist 的第一個 VCRouter 模型 id，使新開的 Chat 對話自動使用課堂模型；已有內容的舊對話維持它自己的模型。寫入前記住學生原本的值（擴充存在 globalState，VansPod 存在 journal）；Clear Classroom Connection（VansPod 為切回 Native／結束）時，只有設定仍是我們寫的值才還原原值或刪除，學生自己改過就不動。Allowlist 同步改變第一個模型時跟著更新。擴充與 VansPod 用同一規則。見 [ADR 0018](./docs/adr/0018-classroom-default-model.md)。
+連線期間，使用者層級 VS Code 設定 `chat.defaultModel` 指向 Session Model Allowlist 的第一個 VCRouter 模型 id，使新開的 Chat 對話自動使用課堂模型；已有內容的舊對話維持它自己的模型。寫入前記住學生原本的值；Clear Classroom Connection（VansPod 為切回 Native／結束）時，只有設定仍是我們寫的值才還原原值或刪除，學生自己改過就不動；同一個模型已寫過時，啟動同步也不會再蓋掉學生自己改的值。Allowlist 同步改變第一個模型時跟著更新。擴充與 VansPod 用同一規則。見 [ADR 0018](./docs/adr/0018-classroom-default-model.md)。
 _Avoid_: 用 `workbench.action.chat.open` 或改 `state.vscdb` 強切目前對話, 重啟後猜時間再選一次, 清除時無條件刪掉學生自己設的 `chat.defaultModel`, 擴充與 VansPod 各用一套切換方式
 
 **Invite Code**:

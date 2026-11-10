@@ -25,8 +25,12 @@ export async function applyClassroomDefaultModel(
   ports: ClassroomDefaultModelPorts,
   modelId: string,
 ): Promise<void> {
-  const current = ports.getSetting();
   const record = ports.getRecord();
+  // Already wrote this model (startup / reload sync): never re-override a student's own pick.
+  if (record?.written === modelId) {
+    return;
+  }
+  const current = ports.getSetting();
   // Still ours → keep the original value; otherwise the student's current value is the one to restore.
   const previous = record && current === record.written ? record.previous : current;
   // Record first, so a crash between the two writes still knows what to restore.

@@ -62,12 +62,20 @@ describe("classroom default model", () => {
     assert.equal(state.record, undefined);
   });
 
-  it("connect after the student changed it remembers their new value", async () => {
+  it("startup sync with the same model leaves a default the student picked themselves", async () => {
     const { state, ports } = fakePorts(undefined);
     await applyClassroomDefaultModel(ports, "vcr-auto");
     state.setting = "claude-sonnet-5.5";
     await applyClassroomDefaultModel(ports, "vcr-auto");
-    assert.equal(state.setting, "vcr-auto");
+    assert.equal(state.setting, "claude-sonnet-5.5");
+  });
+
+  it("a new first Allowlist model after the student changed it remembers their value", async () => {
+    const { state, ports } = fakePorts(undefined);
+    await applyClassroomDefaultModel(ports, "vcr-auto");
+    state.setting = "claude-sonnet-5.5";
+    await applyClassroomDefaultModel(ports, "ollama_cloud@mini:cloud");
+    assert.equal(state.setting, "ollama_cloud@mini:cloud");
     await restoreClassroomDefaultModel(ports);
     assert.equal(state.setting, "claude-sonnet-5.5");
   });

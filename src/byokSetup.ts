@@ -175,7 +175,7 @@ function* classroomModelEntries(
   }
 }
 
-/** First VCRouter model id — the one Chat should switch to after connect. */
+/** First VCRouter model id — the Classroom Default Model. */
 export function firstClassroomModelId(
   providers: ChatLanguageModelProvider[] | null | undefined,
 ): string | undefined {
