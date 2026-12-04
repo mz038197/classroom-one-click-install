@@ -40,20 +40,17 @@ export type SidebarCourseActionVm = {
 export type SidebarRouterVm = {
   status: RouterLaneView["status"];
   statusLabel: string;
-  inviteCode: string;
-  nickname: string;
   detail: string;
   classLabel?: string;
-  showPasteUi: boolean;
-  showNicknameField: boolean;
-  canOpenSignIn: boolean;
-  canRedeem: boolean;
-  canNicknameRedeem: boolean;
+  canConnect: boolean;
+  canCancel: boolean;
+  showPasteUrl: boolean;
   canClear: boolean;
   canCopyApiKey: boolean;
   connectLabel: string;
-  signInLabel: string;
-  redeemLabel: string;
+  cancelLabel: string;
+  pasteUrlLabel: string;
+  submitPasteUrlLabel: string;
   clearLabel: string;
   copyApiKeyLabel: string;
   /** Ready-row parts around the copy icon; unused when canCopyApiKey is false. */
@@ -124,20 +121,17 @@ export function buildSidebarViewModel(
     router: {
       status: router.status,
       statusLabel: routerStatusLabel(router.status),
-      inviteCode: router.inviteCode,
-      nickname: router.nickname,
       detail: router.detail,
       ...(router.classLabel ? { classLabel: router.classLabel } : {}),
-      showPasteUi: router.showPasteUi,
-      showNicknameField: router.showNicknameField,
-      canOpenSignIn: router.canOpenSignIn,
-      canRedeem: router.canRedeem,
-      canNicknameRedeem: router.canNicknameRedeem,
+      canConnect: router.canConnect,
+      canCancel: router.canCancel,
+      showPasteUrl: router.showPasteUrl,
       canClear: router.canClear,
       canCopyApiKey: router.canCopyApiKey,
       connectLabel: "連線",
-      signInLabel: routerSignInLabel(router),
-      redeemLabel: "貼上並完成連線",
+      cancelLabel: "取消",
+      pasteUrlLabel: "貼上瀏覽器網址",
+      submitPasteUrlLabel: "完成連線",
       clearLabel: "清除課堂連線",
       copyApiKeyLabel: "複製",
       copyDetailLabel: CLASSROOM_API_KEY_LABEL,
@@ -178,19 +172,6 @@ function routerStatusLabel(status: RouterLaneView["status"]): string {
     default:
       return "尚未設定";
   }
-}
-
-function routerSignInLabel(router: RouterLaneView): string {
-  if (
-    router.status === "awaiting_sign_in" ||
-    (router.status === "error" && router.showPasteUi)
-  ) {
-    return "重新連線登入";
-  }
-  if (router.showNicknameField) {
-    return "使用 Google 登入";
-  }
-  return "連線登入";
 }
 
 function buildCourseSection(course: CourseLaneView): SidebarViewModel["course"] {

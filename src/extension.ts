@@ -25,6 +25,7 @@ import {
 import {
   RouterLaneService,
   type RouterLaneActionResult,
+  type StoredClassroomConnection,
 } from "./routerLaneService";
 import {
   RECHECK_ENVIRONMENT_COMMAND,
@@ -56,6 +57,7 @@ const CLASSROOM_DEFAULT_MODEL_STATE_KEY = "classroomDefaultModel";
 const CLEAR_RESTART_MESSAGE =
   "已清除課堂連線。請重新啟動 VS Code，變更才會穩定生效。";
 const CLEAR_BUSY_RESTART_MESSAGE = clearClassroomConnectionBusyMessage();
+const OAUTH_CALLBACK_PATH = "/oauth/callback";
 const RESTART_ACTION = "重新啟動";
 const LATER_ACTION = "稍後";
 
@@ -82,7 +84,7 @@ export function activate(context: vscode.ExtensionContext): void {
       uriScheme: vscode.env.uriScheme,
     });
 
-  const CLASS_LABEL_STATE_KEY = "classroomClassLabel";
+  const CLASSROOM_CONNECTION_STATE_KEY = "classroomConnection";
   const routerLane = new RouterLaneService(portalClient, {
     baseUrl,
     openExternal: (url) => vscode.env.openExternal(vscode.Uri.parse(url)),
@@ -95,13 +97,19 @@ export function activate(context: vscode.ExtensionContext): void {
       delete: (key) => context.secrets.delete(key),
     },
     apiKeySecretKey: API_KEY_SECRET,
-    classLabelStore: {
-      get: async () => context.globalState.get<string>(CLASS_LABEL_STATE_KEY),
-      set: async (label) => {
-        await context.globalState.update(CLASS_LABEL_STATE_KEY, label);
+    connectionStore: {
+      get: async () =>
+        context.globalState.get<StoredClassroomConnection>(
+          CLASSROOM_CONNECTION_STATE_KEY,
+        ),
+      set: async (info) => {
+        await context.globalState.update(CLASSROOM_CONNECTION_STATE_KEY, info);
       },
       clear: async () => {
-        await context.globalState.update(CLASS_LABEL_STATE_KEY, undefined);
+        await context.globalState.update(
+          CLASSROOM_CONNECTION_STATE_KEY,
+          undefined,
+        );
       },
     },
   });
@@ -193,6 +201,13 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   };
 
+  /** URI handler and pasted browser URL take the same path. */
+  const completeConnection = async (raw: string): Promise<void> => {
+    const result = await routerLane.acceptCallbackUrl(raw);
+    reloadCatalog();
+    await afterRouterAction(result, BYOK_RESTART_MESSAGE, true);
+  };
+
   const provider = new SidebarWebviewProvider(
     context.extensionUri,
     courseLane,
@@ -208,19 +223,16 @@ export function activate(context: vscode.ExtensionContext): void {
       runAction: async (actionId) => {
         await courseLane.runAction(actionId);
       },
-      routerSignIn: async () => {
-        await routerLane.openGoogleSignIn();
+      routerConnect: async () => {
+        await routerLane.connect();
         refreshUi();
       },
-      routerConnect: async () => {
-        const result = await routerLane.nicknameRedeemAndSetup();
-        reloadCatalog();
-        await afterRouterAction(result, BYOK_RESTART_MESSAGE, true);
+      routerCancel: async () => {
+        routerLane.cancelConnect();
+        refreshUi();
       },
-      routerRedeem: async () => {
-        const result = await routerLane.redeemAndSetup();
-        reloadCatalog();
-        await afterRouterAction(result, BYOK_RESTART_MESSAGE, true);
+      routerPasteUrl: async (raw) => {
+        await completeConnection(raw);
       },
       routerClear: async () => {
         const confirm = await vscode.window.showWarningMessage(
@@ -269,11 +281,6 @@ export function activate(context: vscode.ExtensionContext): void {
             copyClassroomApiKeyFailureMessage(),
           );
         }
-      },
-      routerHandoffPaste: async (raw) => {
-        const result = await routerLane.acceptHandoffInput(raw);
-        reloadCatalog();
-        await afterRouterAction(result, BYOK_RESTART_MESSAGE, true);
       },
       retryRemoteCatalog: async () => {
         reloadRemoteSession();
@@ -364,15 +371,14 @@ export function activate(context: vscode.ExtensionContext): void {
     environmentLane.onDidChange(refreshUi),
     vscode.window.registerUriHandler({
       handleUri(uri: vscode.Uri): void {
+        if (uri.path !== OAUTH_CALLBACK_PATH) {
+          return;
+        }
         void (async () => {
-          const result = await routerLane.acceptHandoffInput(
-            uri.toString(true),
-          );
-          reloadCatalog();
-          await afterRouterAction(result, BYOK_RESTART_MESSAGE, true);
           await vscode.commands.executeCommand(
             "workbench.view.extension.vansClassroomInstall",
           );
+          await completeConnection(uri.toString(true));
         })();
       },
     }),

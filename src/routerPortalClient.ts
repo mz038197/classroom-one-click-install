@@ -1,27 +1,32 @@
 import type { ChatLanguageModelProvider } from "./byokSetup";
 
-export type RedeemResult = {
-  api_key: string;
-  session: {
-    invite_code?: string;
-    class_name?: string;
-    name?: string;
-    expires_at?: string;
-  };
+/** Router `/oauth/token` answer for `openid classroom`. */
+export type AuthorizationCodeTokens = {
+  /** The Classroom API Key. */
+  access_token: string;
+  token_type?: string;
+  expires_in?: number;
+  scope?: string;
+  /** Student ID Token (JWT). Read once; never stored. */
+  id_token?: string;
+  /** Not stored by the extension. */
+  refresh_token?: string;
+};
+
+export type ExchangeAuthorizationCodeArgs = {
+  code: string;
+  codeVerifier: string;
+  redirectUri: string;
+  clientId: string;
 };
 
 export type RouterPortalClient = {
   fetchChatLanguageModelsTemplate: (
     apiKey?: string,
   ) => Promise<ChatLanguageModelProvider[]>;
-  redeemWithHandoff: (
-    handoffToken: string,
-    inviteCode: string,
-  ) => Promise<RedeemResult>;
-  redeemWithNickname: (
-    inviteCode: string,
-    nickname: string,
-  ) => Promise<RedeemResult>;
+  exchangeAuthorizationCode: (
+    args: ExchangeAuthorizationCodeArgs,
+  ) => Promise<AuthorizationCodeTokens>;
   fetchCourseCatalogYaml: (apiKey: string) => Promise<string>;
 };
 
@@ -47,18 +52,38 @@ export function createRouterPortalClient(baseUrl: string): RouterPortalClient {
       return data as ChatLanguageModelProvider[];
     },
 
-    async redeemWithHandoff(handoffToken, inviteCode) {
-      return postRedeem(root, "/extension/sessions/redeem", {
-        handoff_token: handoffToken,
-        invite_code: inviteCode,
+    async exchangeAuthorizationCode(args) {
+      const res = await fetch(`${root}/oauth/token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          code: args.code,
+          redirect_uri: args.redirectUri,
+          client_id: args.clientId,
+          code_verifier: args.codeVerifier,
+        }).toString(),
       });
-    },
-
-    async redeemWithNickname(inviteCode, nickname) {
-      return postRedeem(root, "/extension/sessions/nickname-redeem", {
-        invite_code: inviteCode,
-        nickname,
-      });
+      if (!res.ok) {
+        let detail = `HTTP ${res.status}`;
+        try {
+          const body = (await res.json()) as {
+            error?: string;
+            error_description?: string;
+          };
+          if (body.error_description || body.error) {
+            detail = String(body.error_description || body.error);
+          }
+        } catch {
+          // keep status
+        }
+        throw new Error(`無法完成連線（${detail}）`);
+      }
+      const data = (await res.json()) as Partial<AuthorizationCodeTokens>;
+      if (typeof data.access_token !== "string" || !data.access_token) {
+        throw new Error("無法完成連線（Router 回應缺少 Classroom API Key）");
+      }
+      return data as AuthorizationCodeTokens;
     },
 
     async fetchCourseCatalogYaml(apiKey) {
@@ -94,30 +119,5 @@ export function defaultRouterBaseUrl(
     return configured.trim().replace(/\/+$/, "");
   }
   return "https://ai.vanscoding.com";
-}
-
-async function postRedeem(
-  root: string,
-  path: string,
-  payload: Record<string, string>,
-): Promise<RedeemResult> {
-  const res = await fetch(`${root}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    let detail = `HTTP ${res.status}`;
-    try {
-      const body = (await res.json()) as { detail?: string };
-      if (body.detail) {
-        detail = String(body.detail);
-      }
-    } catch {
-      // keep status
-    }
-    throw new Error(detail);
-  }
-  return (await res.json()) as RedeemResult;
 }
 

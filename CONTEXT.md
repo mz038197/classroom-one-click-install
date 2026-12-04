@@ -29,8 +29,8 @@ _Avoid_: 巢狀 `groups`（已撤回）, 應用內建唯一清單, 多份並行�
 _Avoid_: 只實作單一 router 部署, 兩套不相容的 catalog API／YAML 形狀, 只一邊 Router 做 Allowlist
 
 **Router Lane**:
-側邊欄最上方區塊（學生可見標題「課堂連線」）。連上凡思 Router 時：預設只看到 Invite Code、Classroom Nickname 與「連線」；主路徑為 Nickname Redeem → BYOK Setup。Google → Sign-in Handoff 為次要「使用 Google 登入」，點入後才露出一次性貼碼與「貼上並完成連線」。此捷徑只設計給 VS Code，不為 Cursor 做 Nickname Redeem。連上 Pegasi Router 時：沒有 Nickname Redeem，主路徑仍為 Invite Code → Google → Sign-in Handoff。等待期間邀請碼（凡思另加暱稱）仍可改。本機已有 Classroom API Key（已設定）時，顯示課堂名稱（Class Label），就緒 detail 統一為「Classroom API Key 已設定。」（含剛兌換成功與之後從密存還原），並提供 Copy Classroom API Key；Host Full Restart 後 Class Label 仍須與「已設定」一併還原。Host Full Restart／BYOK 重啟指引仍走右下角 toast，不塞進就緒 detail。未設定或 Clear Classroom Connection 後不顯示複製入口與 Class Label。可整區收合／展開。Portal 網頁兌換與下載 install 腳本僅為備援。Windows 與 macOS 同一套連線，不為 Mac 另加步驟。
-_Avoid_: 塞進 Environment Lane, Course Lane, 僅命令面板而無側邊欄入口, 與 Portal 並列為同等主路徑, 無碼或（凡思）無暱稱仍兌換, 凡思上把 Google 當學生主按鈕, 對 Pegasi 也做 Nickname Redeem, 為 Cursor 做 Nickname Redeem, idle 就顯示貼碼／完成鈕, 未設定仍露出複製入口, 就緒 detail 再寫長串 BYOK／重啟說明（與密存還原兩套文案）, 重啟後只還原 key 卻丟課堂名稱, 為 macOS 另做一套連線
+側邊欄最上方區塊（學生可見標題「課堂連線」）。未連線時只有一顆「連線」：打開 Router 的 Authorization Page，學生在那裡輸入 Invite Code，再選 Nickname Redeem 或 Google，完成後回到 VS Code 進行 BYOK Setup。等待期間可以取消；瀏覽器沒有自動回到 VS Code 時，學生可以把瀏覽器網址貼回 Router Lane 完成連線。只設計給 VS Code，不為 Cursor 做。本機已有 Classroom API Key（已設定）時，顯示課堂名稱（Class Label），就緒 detail 統一為「Classroom API Key 已設定。」（含剛兌換成功與之後從密存還原），並提供 Copy Classroom API Key；Host Full Restart 後 Class Label 仍須與「已設定」一併還原。Host Full Restart／BYOK 重啟指引仍走右下角 toast，不塞進就緒 detail。未設定或 Clear Classroom Connection 後不顯示複製入口與 Class Label。可整區收合／展開。Portal 網頁兌換與下載 install 腳本僅為備援。Windows 與 macOS 同一套連線，不為 Mac 另加步驟。
+_Avoid_: 塞進 Environment Lane, Course Lane, 僅命令面板而無側邊欄入口, 與 Portal 並列為同等主路徑, 在側邊欄輸入邀請碼或暱稱, 為 Cursor 做連線, idle 就顯示貼網址欄, 未設定仍露出複製入口, 就緒 detail 再寫長串 BYOK／重啟說明（與密存還原兩套文案）, 重啟後只還原 key 卻丟課堂名稱, 為 macOS 另做一套連線
 
 **Class Label**:
 Router Lane 就緒時顯示的課堂識別文案（例如 class 名與 session 名以「·」串起）；來自兌換結果，不是 Classroom API Key 本體。須在本機已連線期間跨 Host Full Restart 仍可顯示；隨 Clear Classroom Connection 一併清除。
@@ -53,8 +53,8 @@ uv、git、Node.js、PowerShell 7 四者皆以接近學生預期的 shell PATH �
 _Avoid_: 環境安裝完成（未說明偵測基準）, 本擴充功能已執行安裝（不足以代表就緒）, 四工具未齊就不能裝任何本課項目, 依各動作所需工具是否就緒來啟用本課動作, 僅編輯器行程啟動當下 PATH, macOS 上只跑 node --version 卻不載入 nvm, 只靠 zsh -lc 當 Mac 唯一探測, 以 Cursor 為探測設計基準, 結束碼非 0 就當未安裝（即使已印版本）, uv／git／pwsh 探測因 nvm.sh 失敗而顯示未安裝, 把 Windows PowerShell 5.1 算進 Toolchain Ready
 
 **Branded Distribution**:
-同一套課堂安裝產品的市集／VSIX 發行身分。本 repo 是凡思發行；Pegasi 為另一個 Branded Distribution（獨立 repo，`upstream` 指回本 repo）。差異限於顯示名稱、圖示、強調色、extension id、預設 `routerBaseUrl`，以及 Nickname Redeem（只存在於凡思 Router；Pegasi 永不做這條路，學生仍走 Google + Sign-in Handoff）。Install Action／Lesson Snippet／Catalog GET 契約不為品牌各寫一套。
-_Avoid_: 為每個品牌複製業務邏輯, Template 複製後永不合併, 要求 Pegasi 學生共用凡思 extension id, 把 Nickname Redeem 當成兩邊共享的 Router 契約
+同一套課堂安裝產品的市集／VSIX 發行身分。本 repo 是凡思發行；Pegasi 為另一個 Branded Distribution（獨立 repo，`upstream` 指回本 repo）。差異限於顯示名稱、圖示、強調色、extension id、預設 `routerBaseUrl`，以及課堂連線方式：凡思發行走 Router 的 Authorization Page；Pegasi 不跟進，自行保留它原本的連線方式。Install Action／Lesson Snippet／Catalog GET 契約不為品牌各寫一套。
+_Avoid_: 為每個品牌複製業務邏輯, Template 複製後永不合併, 要求 Pegasi 學生共用凡思 extension id, 把 Nickname Redeem 或 Authorization Page 當成兩邊共享的 Router 契約
 
 **Marketplace Install**:
 VS Code 學生從 Visual Studio Marketplace 安裝本擴充功能的主路徑。
@@ -73,8 +73,8 @@ _Avoid_: 把 Class Session 當成 Class, 用 Course Catalog 當班
 _Avoid_: Guest, Guest User, 登入名, 用 email 當身分, 學號當獨立身分欄, 自動合併 Google, 拆開撞名, 摺疊大小寫或中間空白
 
 **Nickname Redeem**:
-用 Invite Code 加上 Classroom Nickname 兌換該 Class Session 的 Classroom API Key。只出現在凡思 Router。擴充還在時，學生入口是 VS Code 的 Router Lane。Classroom App 給學生用之後，入口只在 Classroom App。不做 Portal 網頁、不為 Cursor 設計。每個 Class Session 預設允許，受 Session Seat Limit 限制，門檻是有效邀請碼（不是 Portal 開放註冊），不經 Google、也不經 Sign-in Handoff。Pegasi Router 沒有這條路。
-_Avoid_: Guest redeem, 全班共用一把 key, 教師長效 key, 把這條路叫「連線登入」, Pegasi 也做暱稱兌換, Portal 網頁暱稱兌換, Cursor Nickname Redeem, 只放在 VS Code, Classroom App 另做 Google 登入, Classroom App 做 Pegasi
+在凡思 Router 的 Authorization Page 用 Invite Code 加上 Classroom Nickname 加入該 Class Session，取得 Classroom API Key。擴充與 Classroom App 都只打開 Authorization Page，不自己收暱稱。不做 Portal 網頁、不為 Cursor 設計。每個 Class Session 預設允許，受 Session Seat Limit 限制，門檻是有效邀請碼（不是 Portal 開放註冊），不經 Google。Pegasi Router 沒有這條路。
+_Avoid_: Guest redeem, 全班共用一把 key, 教師長效 key, 把這條路叫「連線登入」, Pegasi 也做暱稱兌換, Portal 網頁暱稱兌換, Cursor Nickname Redeem, 在擴充或 Classroom App 畫面上收暱稱, Classroom App 做 Pegasi
 
 **Session Seat Limit**:
 教師為單一 Class Session 設定、可 Nickname Redeem 的不同 Classroom Nickname 上限。預設 60，教師可改。已有的暱稱重連不佔新名額；Google 兌換不計入。滿了則新暱稱被拒。
@@ -89,7 +89,7 @@ _Avoid_: 把 Allowlist 本身當成預設模型（預設見 Classroom Default Mo
 _Avoid_: 用 `workbench.action.chat.open` 或改 `state.vscdb` 強切目前對話, 重啟後猜時間再選一次, 清除時無條件刪掉學生自己設的 `chat.defaultModel`, 擴充與 VansPod 各用一套切換方式
 
 **Invite Code**:
-老師為某一課堂發出、給學生兌換用的短碼；學生只在擴充內輸入，不經深連結或開啟登入的 URL 傳遞。凡思 Router 上空白邀請碼或空白 Classroom Nickname 都不可開始 Nickname Redeem；Sign-in Handoff 為備援。Portal 網頁兌換仍要 Google，不是 Nickname Redeem。有效邀請碼即可入場，威脅模型弱於「Google＋碼」；rate limit 仍非本擴充範圍。
+老師為某一課堂發出、給學生兌換用的短碼；學生只在 Router 的 Authorization Page 輸入，不在擴充或 Classroom App 內輸入，也不經深連結傳遞。Portal 網頁兌換仍要 Google，不是 Nickname Redeem。有效邀請碼即可入場，威脅模型弱於「Google＋碼」；rate limit 仍非本擴充範圍。
 _Avoid_: API key, session token, 邀請連結（若指整段 URL）, 把 Classroom Nickname 當成 Google 帳號
 
 **Classroom API Key**:
@@ -98,15 +98,15 @@ _Avoid_: Portal session, Google token, upstream provider key, 在 Webview 常駐
 
 **Copy Classroom API Key**:
 學生在本機已有 Classroom API Key 時，把 key 寫入系統剪貼簿。擴充在 Router Lane。Classroom App 在已連線時同樣提供，畫面不顯示 key 明文。成功回饋為一則短訊（已複製＋勿分享給不信任的人）。失敗同為短句且不回顯 key。清除連線後入口消失。不嘗試清空系統剪貼簿。
-_Avoid_: 複製 Sign-in Handoff, 複製 Invite Code, 僅兌換成功當下可複製之後不可再拿, 靠畫面選取明文再複製, 側邊欄展開或常駐顯示完整 key, 命令面板為唯一入口, 只在單一 Host 或單一 Branded Distribution 提供, 每次複製前強制確認對話框, 清除連線時清空剪貼簿, 另做與「Classroom API Key」文案脫節的第二顆主按鈕當唯一複製入口
+_Avoid_: 複製 Invite Code, 僅兌換成功當下可複製之後不可再拿, 靠畫面選取明文再複製, 側邊欄展開或常駐顯示完整 key, 命令面板為唯一入口, 只在單一 Host 或單一 Branded Distribution 提供, 每次複製前強制確認對話框, 清除連線時清空剪貼簿, 另做與「Classroom API Key」文案脫節的第二顆主按鈕當唯一複製入口
 
 **Clear Classroom Connection**:
 學生主動清除本機課堂連線：先刪 Host／擴充內的 Classroom API Key，再移除 VCRouter provider，清除本機保存的 Class Label，並將 Router Lane 重置為未兌換；不動其他 provider（如 OpenRouter），也不刪 Workspace MCP Config。在 Codex App，同時把 Model Switch 退回 Native。若本機 state DB 忙碌無法完成，不把內部錯誤原文給學生，引導 Host Full Restart 後再執行一次清除。
 _Avoid_: 只清側邊欄狀態卻留 key, 清掉學生其他 BYOK, 每次兌換換新 secret id 造成堆積, 先改 JSON 再刪 key 導致半清, 對學生顯示 database is locked, 清除連線後仍留下 Class Label, 清除連線時刪掉 .vscode/mcp.json
 
-**Sign-in Handoff**:
-瀏覽器完成 Google 登入後交給擴充的短效、單次證明，僅供立刻兌換 Invite Code；不是長期 Portal session，兌換後即丟棄。凡思 Router 上這是 Google 備援，不是 Nickname Redeem 的預設路徑；Pegasi Router 上這仍是學生主路徑。備援／Pegasi 主路徑經 `vscode://` 深連結；深連結失敗時以瀏覽器顯示的一次性貼碼交回擴充。URI／貼碼皆不得承載 Classroom API Key。
-_Avoid_: session credential（常駐）, API key in URI, oauth_state cookie, 失敗就只能改走 Portal, 凡思 Nickname Redeem 仍要 handoff
+**Student ID Token**:
+連線完成時 Router 隨 Classroom API Key 一起給的身分說明：Display Name、Class Label、Class Session，以及學生用暱稱還是 Google 加入。擴充只在連線當下讀出這些欄位存起來，用於顯示，不用它判斷金鑰還能不能用。
+_Avoid_: 把它當成金鑰, 存 Student ID Token 本身, 用它判斷連線是否有效, Sign-in Handoff（已移除）
 
 **Workspace MCP Config**:
 工作區 `.vscode/mcp.json` 裡由本課安裝寫入的課堂 MCP（server 名 `vans-mcp`）。Authorization 使用 VS Code input variable（`${input:vcr_api_key}` 加上對應 `inputs`），檔內不含 Classroom API Key 明文。只保證 VS Code。與 Action Kind `mcp`（純顯示 tag）不是同一件事，也不是 Python 客戶端的 `peas-mcp.json`。清連線不刪；已有檔則只更新 `vans-mcp` 與該 input。不含密件，不必為此 gitignore。
@@ -121,8 +121,8 @@ _Avoid_: 學生自己的 OpenRouter／Ollama provider, 每堂自訂 url 的模�
 _Avoid_: 下載並執行 install-vscode-models.cmd 卻寫入 template 全集（備援仍須守 Allowlist）, 只合併模型卻不處理 key, 明文 Classroom API Key 寫進 `apiKey`, 一次寫入多個編輯器產品路徑, 以擴充內建 template 為唯一來源, 在 Cursor 自動寫 Host secret, 兌換成功後順便寫 .vscode/mcp.json, 帶 key 失敗就寫 Template 全集, 兌換前打未帶 key 的 Template 當連線門檻, 帶 key 失敗仍跳 Host Full Restart, 模型集合沒變仍強迫重啟, 只用 Reload Window 讓新模型清單生效, 把 Codex App 的 Model Switch 叫做 BYOK Setup, 擴充與 Model Switch 的 app 同時寫 `chatLanguageModels.json`
 
 **Classroom App**:
-取代凡思課堂安裝擴充的本機 app，只做凡思。連線只有 Nickname Redeem，沒有 Google、沒有 Pegasi。Nickname Redeem、環境工具、本課安裝動作、本課片段、Model Switch 五項都齊，才給學生用，同時擴充退場。環境工具沿用擴充的固定四項與一次確認。本課動作與 MCP 只執行 catalog 裡的 command，不另寫 Codex 或 Claude 的 MCP 設定。本課動作先顯示完整 command，學生確認後在 Project Folder 執行並顯示輸出。一次只跑一個 command。進行中不能換 Project Folder，也不能再啟動另一個。進行中仍可使用 Model Switch。關掉視窗不停止本機代理。要停代理須另外按停止。停止時拿掉 Codex 與 Claude Code 的路由覆寫，讓它們直接走自己的登入。下次開啟 app，再依當時的 Model Switch 把路由指回代理。停止期間 Copilot 的內建模型仍可用。選 VCRouter 會失敗，直到 app 再打開。
-_Avoid_: 與擴充長期並存, 只做模型開關而把安裝留在擴充, 半套先上、擴充補洞, Codex plugin, opencodex, Classroom Card, Pegasi, Google 登入, 自動偵測專案資料夾, 在 command 之外另寫 MCP 設定, Cursor 學生繼續靠這包擴充, 指令進行中還能換資料夾或再啟動另一個 command, 關視窗就停代理, 停止後路由仍指著 127.0.0.1, 不提供停止
+取代凡思課堂安裝擴充的本機 app，只做凡思。連線走 Router 的 Authorization Page，學生在那裡選 Nickname Redeem 或 Google；沒有 Pegasi。課堂連線、環境工具、本課安裝動作、本課片段、Model Switch 五項都齊，才給學生用，同時擴充退場。環境工具沿用擴充的固定四項與一次確認。本課動作與 MCP 只執行 catalog 裡的 command，不另寫 Codex 或 Claude 的 MCP 設定。本課動作先顯示完整 command，學生確認後在 Project Folder 執行並顯示輸出。一次只跑一個 command。進行中不能換 Project Folder，也不能再啟動另一個。進行中仍可使用 Model Switch。關掉視窗不停止本機代理。要停代理須另外按停止。停止時拿掉 Codex 與 Claude Code 的路由覆寫，讓它們直接走自己的登入。下次開啟 app，再依當時的 Model Switch 把路由指回代理。停止期間 Copilot 的內建模型仍可用。選 VCRouter 會失敗，直到 app 再打開。
+_Avoid_: 與擴充長期並存, 只做模型開關而把安裝留在擴充, 半套先上、擴充補洞, Codex plugin, opencodex, Classroom Card, Pegasi, 自動偵測專案資料夾, 在 command 之外另寫 MCP 設定, Cursor 學生繼續靠這包擴充, 指令進行中還能換資料夾或再啟動另一個 command, 關視窗就停代理, 停止後路由仍指著 127.0.0.1, 不提供停止
 
 **Project Folder**:
 學生在 Classroom App 指定的一個資料夾。環境安裝、本課 command，以及本機 `classroom-installs.yaml` fallback，都對這個資料夾。沒指定時仍可兌換、拉遠端清單、使用 Model Switch。換資料夾要學生再指定。

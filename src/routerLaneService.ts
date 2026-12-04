@@ -15,8 +15,20 @@ import {
   hostStateDbPath,
   isHostStateDbBusyError,
 } from "./hostStateDb";
-import type { RedeemResult, RouterPortalClient } from "./routerPortalClient";
-import { parseHandoffToken } from "./routerHandoffUri";
+import {
+  EXTENSION_OAUTH_CLIENT_ID,
+  EXTENSION_OAUTH_REDIRECT_URI,
+  buildAuthorizeUrl,
+  createPendingAuthorization,
+  parseAuthorizationCallback,
+  type PendingAuthorization,
+} from "./routerAuthorization";
+import type { RouterPortalClient } from "./routerPortalClient";
+import {
+  classLabelOf,
+  readStudentIdToken,
+  type StudentIdentity,
+} from "./studentIdToken";
 import {
   classroomApiKeyReadyDetail,
   clearClassroomConnectionBusyMessage,
@@ -32,22 +44,22 @@ export type RouterLaneStatus =
 
 export type RouterLaneView = {
   status: RouterLaneStatus;
-  inviteCode: string;
-  nickname: string;
   detail: string;
   classLabel?: string;
   expiresAt?: string;
-  /** Paste-code fallback +「貼上並完成連線」：僅等待／失敗支線可見。 */
-  showPasteUi: boolean;
-  /** Invite Code + Classroom Nickname +「連線」：凡思 VS Code 主路徑。 */
-  showNicknameField: boolean;
-  canRedeem: boolean;
-  canNicknameRedeem: boolean;
-  canOpenSignIn: boolean;
+  /** 「連線」：未連線（含失敗）時可按。 */
+  canConnect: boolean;
+  /** 「取消」：只在等待瀏覽器登入時。 */
+  canCancel: boolean;
+  /** 「貼上瀏覽器網址」欄位：只在等待瀏覽器登入時。 */
+  showPasteUrl: boolean;
   canClear: boolean;
   /** Copy Classroom API Key control; only when ready with a stored key. */
   canCopyApiKey: boolean;
 };
+
+/** What the extension keeps about the connection, read from the Student ID Token. */
+export type StoredClassroomConnection = StudentIdentity;
 
 export type RouterLaneActionResult = {
   needsReload: boolean;
@@ -62,24 +74,50 @@ type OpenExternal = (url: string) => Thenable<boolean>;
 const CURSOR_BLOCK_DETAIL =
   "Cursor 不支援自動 BYOK。請改用 VS Code 完成課堂連線，或至 Portal 手動設定模型與 API Key。";
 
-const IDLE_NICKNAME_DETAIL =
-  "輸入邀請碼與課堂暱稱後按「連線」，即可兌換並完成 BYOK 設定。";
+const IDLE_DETAIL =
+  "按「連線」後，在瀏覽器輸入邀請碼並登入，完成後會回到 VS Code 設定 BYOK。";
 
-const IDLE_GOOGLE_DETAIL =
-  "輸入邀請碼後按「連線登入」，即可兌換並完成 BYOK 設定。";
+const AWAITING_DETAIL =
+  "已開啟瀏覽器，請在登入頁完成登入。若瀏覽器沒有回到 VS Code，請把瀏覽器網址貼到下方。";
+
+/**
+ * The Router registers only the `vscode://` redirect URI (ADR 0019), so other
+ * builds such as VS Code Insiders always finish with the pasted URL.
+ */
+const AWAITING_PASTE_ONLY_DETAIL =
+  "已開啟瀏覽器，請在登入頁完成登入。這個版本的 VS Code 不會自動回到編輯器，登入完成後請把瀏覽器網址貼到下方。";
+
+const WRONG_URL_DETAIL =
+  "這不是登入完成後的網址。請在瀏覽器登入完成後，複製網址列中含 code= 的完整網址再貼上。";
+
+const STATE_MISMATCH_DETAIL =
+  "這個網址不屬於這次連線。請在這次開啟的瀏覽器頁面完成登入，再貼上該頁的網址。";
+
+const NO_PENDING_DETAIL =
+  "目前沒有等待中的連線（可能已取消或逾時）。請再按「連線」。";
+
+/** The browser sign-in wait ends after 10 minutes (ADR 0019). */
+const SIGN_IN_WAIT_MS = 10 * 60 * 1000;
+
+const TIMEOUT_DETAIL = "等待登入逾時，已停止連線。要再試一次請按「連線」。";
+
+function defaultStartTimer(onTimeout: () => void, ms: number): () => void {
+  const handle = setTimeout(onTimeout, ms);
+  handle.unref?.();
+  return () => clearTimeout(handle);
+}
+
+const CANCELLED_DETAIL = "連線已取消。要再試一次請按「連線」。";
 
 export class RouterLaneService {
   private readonly emitter = new EventEmitter();
-  private inviteCode = "";
-  private nickname = "";
-  private pendingHandoff: string | undefined;
-  private googleFallbackActive = false;
+  private pending: PendingAuthorization | undefined;
+  private stopWaitTimer: (() => void) | undefined;
   private status: RouterLaneStatus = "idle";
-  private detail: string;
-  private classLabel?: string;
-  private expiresAt?: string;
+  private detail = IDLE_DETAIL;
+  /** Student ID Token fields of the current connection, for display. */
+  private identity: StudentIdentity | undefined;
   private readonly unsupportedHost: boolean;
-  private readonly nicknameRedeemEnabled: boolean;
 
   constructor(
     private readonly client: RouterPortalClient,
@@ -109,20 +147,20 @@ export class RouterLaneService {
         extensionId: string;
       }) => Promise<{ hostStorageKey: string }>;
       clearByok?: typeof clearClassroomConnection;
-      /** Persist Class Label across Host Full Restart (cleared with connection). */
-      classLabelStore?: {
-        get: () => Thenable<string | undefined>;
-        set: (label: string) => Thenable<void>;
+      /** Start the browser sign-in wait timer; returns a stop function. */
+      startTimer?: (onTimeout: () => void, ms: number) => () => void;
+      /**
+       * Persist the Class Label and the Student ID Token fields across Host
+       * Full Restart (cleared with the connection). Never the token itself.
+       */
+      connectionStore?: {
+        get: () => Thenable<StoredClassroomConnection | undefined>;
+        set: (info: StoredClassroomConnection) => Thenable<void>;
         clear: () => Thenable<void>;
       };
-      /** Pegasi-branded distributions pass false; Vans VS Code defaults to on. */
-      enableNicknameRedeem?: boolean;
     },
   ) {
     this.unsupportedHost = isUnsupportedByokHost(options.uriScheme);
-    this.nicknameRedeemEnabled =
-      (options.enableNicknameRedeem ?? true) && !this.unsupportedHost;
-    this.detail = this.idleDetail();
     if (this.unsupportedHost) {
       this.status = "error";
       this.detail = CURSOR_BLOCK_DETAIL;
@@ -135,160 +173,125 @@ export class RouterLaneService {
   }
 
   getView(): RouterLaneView {
-    const busy = this.status === "busy";
     const blocked = this.unsupportedHost;
-    const hasInvite = !!this.inviteCode.trim();
-    const hasNickname = !!this.nickname.trim();
-    const showNicknameField = !blocked && this.nicknameRedeemEnabled;
-    const showPasteUi =
-      !blocked &&
-      (this.status === "awaiting_sign_in" ||
-        (this.status === "error" && this.googleFallbackActive));
+    const awaiting = this.status === "awaiting_sign_in";
+    const classLabel = classLabelOf(this.identity);
+    const expiresAt = this.identity?.expiresAt;
     return {
       status: this.status,
-      inviteCode: this.inviteCode,
-      nickname: this.nickname,
       detail: this.detail,
-      ...(this.classLabel ? { classLabel: this.classLabel } : {}),
-      ...(this.expiresAt ? { expiresAt: this.expiresAt } : {}),
-      showPasteUi,
-      showNicknameField,
-      canRedeem: showPasteUi && !busy && hasInvite,
-      canNicknameRedeem:
-        showNicknameField &&
-        !busy &&
-        hasInvite &&
-        hasNickname &&
-        this.status !== "ready",
-      canOpenSignIn: !busy && !blocked && hasInvite,
-      canClear: !busy && !blocked && this.status === "ready",
-      canCopyApiKey: !busy && !blocked && this.status === "ready",
+      ...(classLabel ? { classLabel } : {}),
+      ...(expiresAt ? { expiresAt } : {}),
+      canConnect:
+        !blocked && (this.status === "idle" || this.status === "error"),
+      canCancel: !blocked && awaiting,
+      showPasteUrl: !blocked && awaiting,
+      canClear: !blocked && this.status === "ready",
+      canCopyApiKey: !blocked && this.status === "ready",
     };
   }
 
-  setInviteCode(code: string): void {
-    if (this.unsupportedHost) {
-      return;
-    }
-    this.inviteCode = code;
-    this.emit();
-  }
-
-  setNickname(nickname: string): void {
-    if (this.unsupportedHost) {
-      return;
-    }
-    this.nickname = nickname;
-    this.emit();
-  }
-
-  async openGoogleSignIn(): Promise<RouterLaneActionResult> {
+  /** 「連線」：open the Router's Authorization Page and wait for the redirect. */
+  async connect(): Promise<void> {
     if (this.blockIfUnsupported()) {
-      return { needsReload: false };
+      return;
     }
-    if (!this.inviteCode.trim()) {
-      this.status = "idle";
-      this.detail = this.nicknameRedeemEnabled
-        ? "請先輸入邀請碼，再按「使用 Google 登入」。"
-        : "請先輸入邀請碼，再按「連線登入」。";
-      this.emit();
-      return { needsReload: false };
+    if (this.status === "busy" || this.status === "ready") {
+      return;
     }
-    // R1：重新連線登入時丟掉舊手遞，避免過期 token 被誤用。
-    this.pendingHandoff = undefined;
-    this.googleFallbackActive = true;
-    const url = `${this.options.baseUrl.replace(/\/+$/, "")}/auth/google/login?client=extension`;
+    const pending = createPendingAuthorization();
+    this.stopTimer();
+    this.pending = pending;
     this.status = "awaiting_sign_in";
     this.detail =
-      "已開啟瀏覽器，請完成 Google 登入。若編輯器未自動回來，請貼上一次性貼碼後按「貼上並完成連線」。";
+      (this.options.uriScheme || "").toLowerCase() === "vscode"
+        ? AWAITING_DETAIL
+        : AWAITING_PASTE_ONLY_DETAIL;
+    const startTimer = this.options.startTimer ?? defaultStartTimer;
+    this.stopWaitTimer = startTimer(() => {
+      if (this.pending === pending && this.status === "awaiting_sign_in") {
+        this.endWait(TIMEOUT_DETAIL);
+      }
+    }, SIGN_IN_WAIT_MS);
     this.emit();
-    await this.options.openExternal(url);
-    return { needsReload: false };
+    await this.options.openExternal(
+      buildAuthorizeUrl(this.options.baseUrl, pending),
+    );
   }
 
-  /** Called from UriHandler or paste-code UI. */
-  async acceptHandoffInput(raw: string): Promise<RouterLaneActionResult> {
+  /** 「取消」while the browser sign-in is open. */
+  cancelConnect(): void {
+    if (this.status !== "awaiting_sign_in") {
+      return;
+    }
+    this.endWait(CANCELLED_DETAIL);
+  }
+
+  /**
+   * The redirect back from the Authorization Page: from the URI handler, or a
+   * browser URL the student pasted. Both take this same path.
+   */
+  async acceptCallbackUrl(raw: string): Promise<RouterLaneActionResult> {
     if (this.blockIfUnsupported()) {
       return { needsReload: false };
     }
-    const token = parseHandoffToken(raw);
-    if (!token) {
-      this.status = "error";
-      this.detail = "無法辨識 Sign-in Handoff，請重新登入或貼上完整一次性貼碼。";
+    const callback = parseAuthorizationCallback(raw);
+    const pending = this.pending;
+    if (!callback) {
+      if (this.status === "awaiting_sign_in") {
+        this.detail = WRONG_URL_DETAIL;
+        this.emit();
+      }
+      return { needsReload: false };
+    }
+    if (!pending || this.status !== "awaiting_sign_in") {
+      if (this.status !== "busy" && this.status !== "ready") {
+        this.status = "error";
+        this.detail = NO_PENDING_DETAIL;
+        this.emit();
+      }
+      return { needsReload: false };
+    }
+    // An error callback without state also lands here: anyone can craft such a
+    // URL, so it must not end this connection.
+    if (callback.state !== pending.state) {
+      // Keep waiting: a stray or stale redirect must not end this connection.
+      this.detail = STATE_MISMATCH_DETAIL;
       this.emit();
       return { needsReload: false };
     }
-    this.pendingHandoff = token;
-    this.googleFallbackActive = true;
-    if (!this.inviteCode.trim()) {
-      this.status = "awaiting_sign_in";
-      this.detail =
-        "已收到登入證明。請輸入邀請碼後按「貼上並完成連線」。";
-      this.emit();
+    if (callback.kind !== "code") {
+      // access_denied or any other OAuth error: the student did not finish.
+      this.endWait(CANCELLED_DETAIL);
       return { needsReload: false };
     }
-    return this.redeemAndSetup();
-  }
-
-  async nicknameRedeemAndSetup(): Promise<RouterLaneActionResult> {
-    if (this.blockIfUnsupported()) {
-      return { needsReload: false };
-    }
-    if (!this.nicknameRedeemEnabled) {
-      return { needsReload: false };
-    }
-    this.googleFallbackActive = false;
-    const invite = this.inviteCode.trim();
-    const nickname = this.nickname.trim();
-    if (!invite || !nickname) {
-      this.status = "idle";
-      this.detail = "請先輸入邀請碼與課堂暱稱，再按「連線」。";
-      this.emit();
-      return { needsReload: false };
-    }
-
+    this.stopTimer();
+    this.pending = undefined;
     this.status = "busy";
-    this.detail = "兌換中…";
+    this.detail = "連線中…";
     this.emit();
-
     try {
-      const redeemed = await this.client.redeemWithNickname(invite, nickname);
-      return await this.applyRedeemedWithSessionModels(redeemed);
+      const tokens = await this.client.exchangeAuthorizationCode({
+        code: callback.code,
+        codeVerifier: pending.codeVerifier,
+        redirectUri: EXTENSION_OAUTH_REDIRECT_URI,
+        clientId: EXTENSION_OAUTH_CLIENT_ID,
+      });
+      const identity = readStudentIdToken(tokens.id_token) ?? {};
+      const sessionModels = await this.fetchSessionModelsOrSkip(
+        tokens.access_token,
+      );
+      return await this.applyConnection(
+        tokens.access_token,
+        identity,
+        sessionModels,
+      );
     } catch (err) {
-      return this.failRedeem(err);
-    }
-  }
-
-  async redeemAndSetup(): Promise<RouterLaneActionResult> {
-    if (this.blockIfUnsupported()) {
-      return { needsReload: false };
-    }
-    const invite = this.inviteCode.trim();
-    if (!invite) {
+      const message = err instanceof Error ? err.message : String(err);
       this.status = "error";
-      this.detail = "請先輸入邀請碼。";
+      this.detail = message;
       this.emit();
       return { needsReload: false };
-    }
-    if (!this.pendingHandoff) {
-      this.status = "awaiting_sign_in";
-      this.detail =
-        "尚未收到登入證明。請按「重新連線登入」，或貼上一次性貼碼後按「貼上並完成連線」。";
-      this.emit();
-      return { needsReload: false };
-    }
-
-    this.status = "busy";
-    this.detail = "兌換中…";
-    this.emit();
-
-    const handoff = this.pendingHandoff;
-    try {
-      const redeemed = await this.client.redeemWithHandoff(handoff, invite);
-      this.pendingHandoff = undefined;
-      return await this.applyRedeemedWithSessionModels(redeemed);
-    } catch (err) {
-      return this.failRedeem(err);
     }
   }
 
@@ -310,16 +313,12 @@ export class RouterLaneService {
         },
         apiKeySecretKey: this.options.apiKeySecretKey,
       });
-      await this.options.classLabelStore?.clear();
-      this.inviteCode = "";
-      this.nickname = "";
-      this.pendingHandoff = undefined;
-      this.googleFallbackActive = false;
-      this.classLabel = undefined;
-      this.expiresAt = undefined;
+      await this.options.connectionStore?.clear();
+      this.pending = undefined;
+      this.identity = undefined;
       this.status = "idle";
       this.detail =
-        "已清除課堂連線。請按右下角「重新啟動」；若要再連線請重新兌換。";
+        "已清除課堂連線。請按右下角「重新啟動」；若要再連線請再按「連線」。";
       this.emit();
       return { needsReload: true };
     } catch (err) {
@@ -340,8 +339,7 @@ export class RouterLaneService {
     if (this.blockIfUnsupported()) {
       return { needsReload: false };
     }
-    const secretKey = this.options.apiKeySecretKey ?? "classroomApiKey";
-    const key = await this.options.secretStore.get(secretKey);
+    const key = await this.options.secretStore.get(this.apiKeySecretKey());
     if (!isPlainClassroomApiKey(key)) {
       return { needsReload: false };
     }
@@ -371,14 +369,10 @@ export class RouterLaneService {
     if (this.unsupportedHost) {
       return;
     }
-    const secretKey = this.options.apiKeySecretKey ?? "classroomApiKey";
-    const key = await this.options.secretStore.get(secretKey);
+    const key = await this.options.secretStore.get(this.apiKeySecretKey());
     if (isPlainClassroomApiKey(key)) {
       if (this.status === "idle") {
-        const label = await this.options.classLabelStore?.get();
-        if (typeof label === "string" && label.trim()) {
-          this.classLabel = label.trim();
-        }
+        this.identity = await this.options.connectionStore?.get();
         this.status = "ready";
         this.detail = classroomApiKeyReadyDetail();
         this.emit();
@@ -386,45 +380,23 @@ export class RouterLaneService {
     }
   }
 
-  private idleDetail(): string {
-    return this.nicknameRedeemEnabled ? IDLE_NICKNAME_DETAIL : IDLE_GOOGLE_DETAIL;
-  }
-
-  private async applyRedeemedWithSessionModels(
-    redeemed: RedeemResult,
-  ): Promise<RouterLaneActionResult> {
-    let sessionModels: ChatLanguageModelProvider[] | undefined;
-    try {
-      sessionModels = await this.client.fetchChatLanguageModelsTemplate(
-        redeemed.api_key,
-      );
-    } catch {
-      sessionModels = undefined;
-    }
-    return this.applyRedeemed(redeemed, sessionModels);
-  }
-
-  private async applyRedeemed(
-    redeemed: RedeemResult,
+  private async applyConnection(
+    apiKey: string,
+    identity: StudentIdentity,
     sessionModels: ChatLanguageModelProvider[] | undefined,
   ): Promise<RouterLaneActionResult> {
-    const apiKeyRef = toChatLmSecretInputRef(CLASSROOM_CHAT_LM_SECRET_KEY);
     const write = this.options.writeByok ?? writeByokFile;
     const userDir = this.options.resolveUserDir();
     if (sessionModels) {
       await write({
         userDir,
         template: sessionModels,
-        apiKey: apiKeyRef,
+        apiKey: toChatLmSecretInputRef(CLASSROOM_CHAT_LM_SECRET_KEY),
       });
     }
 
-    const secretKey = this.options.apiKeySecretKey ?? "classroomApiKey";
-    await this.options.secretStore.store(secretKey, redeemed.api_key);
-    await this.options.secretStore.store(
-      CLASSROOM_CHAT_LM_SECRET_KEY,
-      redeemed.api_key,
-    );
+    await this.options.secretStore.store(this.apiKeySecretKey(), apiKey);
+    await this.options.secretStore.store(CLASSROOM_CHAT_LM_SECRET_KEY, apiKey);
 
     const writeHost =
       this.options.writeHostSecret ??
@@ -435,19 +407,12 @@ export class RouterLaneService {
       }) => ensureHostChatLmSecret(args));
     await writeHost({
       stateDbPath: hostStateDbPath(userDir),
-      plaintext: redeemed.api_key,
+      plaintext: apiKey,
       extensionId: this.options.extensionId,
     });
 
-    this.classLabel =
-      [redeemed.session.class_name, redeemed.session.name].filter(Boolean).join(" · ") ||
-      undefined;
-    this.expiresAt = redeemed.session.expires_at;
-    if (this.classLabel) {
-      await this.options.classLabelStore?.set(this.classLabel);
-    } else {
-      await this.options.classLabelStore?.clear();
-    }
+    this.identity = identity;
+    await this.options.connectionStore?.set(identity);
     this.status = "ready";
     this.detail = classroomApiKeyReadyDetail();
     this.emit();
@@ -457,12 +422,36 @@ export class RouterLaneService {
     };
   }
 
-  private failRedeem(err: unknown): RouterLaneActionResult {
-    const message = err instanceof Error ? err.message : String(err);
-    this.status = "error";
-    this.detail = message;
+  /**
+   * The Session Model Allowlist for a new key. A failed GET keeps the key and
+   * skips the BYOK write (undefined).
+   */
+  private async fetchSessionModelsOrSkip(
+    apiKey: string,
+  ): Promise<ChatLanguageModelProvider[] | undefined> {
+    try {
+      return await this.client.fetchChatLanguageModelsTemplate(apiKey);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Back to not connected, with a short reason. */
+  private endWait(detail: string): void {
+    this.stopTimer();
+    this.pending = undefined;
+    this.status = "idle";
+    this.detail = detail;
     this.emit();
-    return { needsReload: false };
+  }
+
+  private stopTimer(): void {
+    this.stopWaitTimer?.();
+    this.stopWaitTimer = undefined;
+  }
+
+  private apiKeySecretKey(): string {
+    return this.options.apiKeySecretKey ?? "classroomApiKey";
   }
 
   private blockIfUnsupported(): boolean {
