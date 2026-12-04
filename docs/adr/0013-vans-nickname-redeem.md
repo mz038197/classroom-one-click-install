@@ -1,5 +1,7 @@
 # Vans Router Lane defaults to Nickname Redeem
 
+Status: superseded by ADR 0019.
+
 ADR 0003 required Classroom API Key redeem to stay bound to a Google user. On the Vans router the VS Code default is now Nickname Redeem (Invite Code + Classroom Nickname → BYOK); Sign-in Handoff is a secondary「使用 Google 登入」, not a primary button. Pegasi Router Lane and the Google fallback still follow ADR 0003. Portal web redeem stays Google-only. Nickname Redeem is not designed for Cursor; other Cursor behavior is unchanged.
 
 ## Considered Options
