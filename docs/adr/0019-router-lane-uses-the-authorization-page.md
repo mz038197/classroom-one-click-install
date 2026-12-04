@@ -10,6 +10,7 @@ The Router Lane had an Invite Code field, a Classroom Nickname field, and a seco
 - If the browser does not return to VS Code, the student can paste the browser's URL into the Router Lane. This is safe: the code is single-use, and only this extension holds the PKCE verifier.
 - The extension reads the Display Name, Class Label, Class Session, and login method from the Student ID Token once, and stores those fields. It does not store the token itself, and it does not check the token's signature, because it got the token directly from the router over HTTPS. It does not store the refresh token.
 - No `cursor://` redirect URI. Cursor stays without automatic BYOK.
+- The router registers only the `vscode://` redirect URI, so other builds such as VS Code Insiders use the paste fallback.
 - There is no migration of old stored connections. No student has installed a version that stored one.
 
 ## Consequences

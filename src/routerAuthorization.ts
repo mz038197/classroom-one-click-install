@@ -13,8 +13,8 @@ export type PendingAuthorization = {
 
 export function createPendingAuthorization(): PendingAuthorization {
   return {
-    state: base64Url(randomBytes(24)),
-    codeVerifier: base64Url(randomBytes(32)),
+    state: randomBytes(24).toString("base64url"),
+    codeVerifier: randomBytes(32).toString("base64url"),
   };
 }
 
@@ -30,7 +30,7 @@ export function buildAuthorizeUrl(
   url.searchParams.set("state", pending.state);
   url.searchParams.set(
     "code_challenge",
-    base64Url(createHash("sha256").update(pending.codeVerifier).digest()),
+    createHash("sha256").update(pending.codeVerifier).digest("base64url"),
   );
   url.searchParams.set("code_challenge_method", "S256");
   return url.toString();
@@ -68,12 +68,4 @@ export function parseAuthorizationCallback(
     return undefined;
   }
   return { kind: "code", code, state };
-}
-
-function base64Url(bytes: Buffer): string {
-  return bytes
-    .toString("base64")
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
 }

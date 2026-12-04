@@ -167,7 +167,7 @@ describe("RouterLaneService", () => {
     const exchanges: Array<Record<string, string>> = [];
     let wroteKey = "";
     let hostPlaintext = "";
-    const connection = memoryStore<{ classLabel?: string }>();
+    const connection = memoryStore<Record<string, unknown>>();
     const client = stubClient({
       fetchChatLanguageModelsTemplate: modelsTemplate,
       exchangeAuthorizationCode: async (args) => {
@@ -210,7 +210,8 @@ describe("RouterLaneService", () => {
     assert.equal(view.canCopyApiKey, true);
     assert.equal(view.canClear, true);
     assert.equal(view.showPasteUrl, false);
-    assert.equal(connection.read()?.classLabel, "Demo · Week 1");
+    assert.equal(connection.read()?.className, "Demo");
+    assert.equal(connection.read()?.sessionName, "Week 1");
     assert.equal(wroteKey, `\${input:${CLASSROOM_CHAT_LM_SECRET_KEY}}`);
     assert.equal(secrets.get("classroomApiKey"), "vcr_sk_oauth");
     assert.equal(secrets.get(CLASSROOM_CHAT_LM_SECRET_KEY), "vcr_sk_oauth");
@@ -438,7 +439,6 @@ describe("RouterLaneService", () => {
 
     const stored = connection.read();
     assert.deepEqual(stored, {
-      classLabel: "馬公高中專題課 · 特別保留",
       displayName: "小明",
       className: "馬公高中專題課",
       sessionName: "特別保留",
@@ -473,8 +473,9 @@ describe("RouterLaneService", () => {
   });
 
   it("clears persisted Class Label with Clear Classroom Connection", async () => {
-    const connection = memoryStore<{ classLabel?: string }>({
-      classLabel: "Demo · Week 1",
+    const connection = memoryStore<Record<string, unknown>>({
+      className: "Demo",
+      sessionName: "Week 1",
     });
     const { secrets, options } = baseOptions({
       clearByok: async () => {
@@ -622,6 +623,17 @@ describe("RouterLaneService", () => {
     assert.equal(lane.getView().status, "ready");
   });
 
+
+  it("VS Code Insiders points the student to the paste field while it waits", async () => {
+    const { opened, options } = baseOptions({ uriScheme: "vscode-insiders" });
+    const lane = new RouterLaneService(stubClient(), options);
+    await lane.connect();
+    assert.equal(opened.length, 1);
+    const view = lane.getView();
+    assert.equal(view.status, "awaiting_sign_in");
+    assert.equal(view.showPasteUrl, true);
+    assert.match(view.detail, /不會自動回到/);
+  });
 
   it("blocks Cursor: no 連線 and no Authorization Page", async () => {
     const { opened, options } = baseOptions({ uriScheme: "cursor" });

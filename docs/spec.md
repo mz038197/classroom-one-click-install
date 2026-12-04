@@ -26,7 +26,7 @@
 ### 範圍（MVP）
 
 - VS Code／Cursor 擴充功能側邊欄（**Router Lane「課堂連線」在上**，其下 Environment、Course，有片段時再加 Snippet Lane）  
-- Router Lane（凡思 VS Code）：一顆「連線」→ 打開 Router 的 Authorization Page（OAuth Client `vans-classroom-extension`、PKCE、`openid classroom`）→ 學生在那裡輸入 Invite Code，再選 Nickname Redeem 或 Google → 回到 VS Code 換到 Classroom API Key 與 Student ID Token → BYOK Setup。等待時有「取消」與「貼上瀏覽器網址」，10 分鐘逾時。見 [ADR 0019](./adr/0019-router-lane-uses-the-authorization-page.md)。Pegasi 不從上游收這次變更。Cursor 不自動 BYOK。BYOK 寫入帶 Classroom API Key 的 `GET /extension/chat-language-models`（Session Model Allowlist；未設定＝Template 全集）。見 [ADR 0014](./adr/0014-session-model-allowlist.md)、[ADR 0013](./adr/0013-vans-nickname-redeem.md)、[ADR 0003](./adr/0003-router-sign-in-handoff.md)。  
+- Router Lane（凡思 VS Code）：一顆「連線」→ 打開 Router 的 Authorization Page（OAuth Client `vans-classroom-extension`、PKCE、`openid classroom`）→ 學生在那裡輸入 Invite Code，再選 Nickname Redeem 或 Google → 回到 VS Code 換到 Classroom API Key 與 Student ID Token → BYOK Setup。等待時有「取消」與「貼上瀏覽器網址」，10 分鐘逾時。見 [ADR 0019](./adr/0019-router-lane-uses-the-authorization-page.md)。Pegasi 不從上游收這次變更。Cursor 不自動 BYOK。BYOK 寫入帶 Classroom API Key 的 `GET /extension/chat-language-models`（Session Model Allowlist；未設定＝Template 全集）。見 [ADR 0014](./adr/0014-session-model-allowlist.md)。  
 - 環境工具：uv、git、Node.js、PowerShell 7（偵測、勾選後一次安裝、重新檢查）  
 - 本課動作：載入 Session／本機 Course Catalog，執行其中的整段 `command`  
 - 本課片段：同一份 Catalog 的 `snippets`，側欄複製完整 `body`（不執行、不寫檔）  

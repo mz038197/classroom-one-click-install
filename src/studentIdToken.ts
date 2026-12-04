@@ -22,10 +22,7 @@ export function readStudentIdToken(
   }
   let claims: Record<string, unknown>;
   try {
-    const json = Buffer.from(
-      payload.replace(/-/g, "+").replace(/_/g, "/"),
-      "base64",
-    ).toString("utf8");
+    const json = Buffer.from(payload, "base64url").toString("utf8");
     const parsed: unknown = JSON.parse(json);
     if (!parsed || typeof parsed !== "object") {
       return undefined;
@@ -53,4 +50,14 @@ export function readStudentIdToken(
     identity.expiresAt = new Date(claims.exp * 1000).toISOString();
   }
   return identity;
+}
+
+/** Class Label: the class name and the Class Session name, for display. */
+export function classLabelOf(
+  identity: Pick<StudentIdentity, "className" | "sessionName"> | undefined,
+): string | undefined {
+  return (
+    [identity?.className, identity?.sessionName].filter(Boolean).join(" · ") ||
+    undefined
+  );
 }

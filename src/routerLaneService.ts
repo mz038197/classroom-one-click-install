@@ -24,7 +24,11 @@ import {
   type PendingAuthorization,
 } from "./routerAuthorization";
 import type { RouterPortalClient } from "./routerPortalClient";
-import { readStudentIdToken, type StudentIdentity } from "./studentIdToken";
+import {
+  classLabelOf,
+  readStudentIdToken,
+  type StudentIdentity,
+} from "./studentIdToken";
 import {
   classroomApiKeyReadyDetail,
   clearClassroomConnectionBusyMessage,
@@ -55,9 +59,7 @@ export type RouterLaneView = {
 };
 
 /** What the extension keeps about the connection, read from the Student ID Token. */
-export type StoredClassroomConnection = StudentIdentity & {
-  classLabel?: string;
-};
+export type StoredClassroomConnection = StudentIdentity;
 
 export type RouterLaneActionResult = {
   needsReload: boolean;
@@ -77,6 +79,13 @@ const IDLE_DETAIL =
 
 const AWAITING_DETAIL =
   "已開啟瀏覽器，請在登入頁完成登入。若瀏覽器沒有回到 VS Code，請把瀏覽器網址貼到下方。";
+
+/**
+ * The Router registers only the `vscode://` redirect URI (ADR 0019), so other
+ * builds such as VS Code Insiders always finish with the pasted URL.
+ */
+const AWAITING_PASTE_ONLY_DETAIL =
+  "已開啟瀏覽器，請在登入頁完成登入。這個版本的 VS Code 不會自動回到編輯器，登入完成後請把瀏覽器網址貼到下方。";
 
 const WRONG_URL_DETAIL =
   "這不是登入完成後的網址。請在瀏覽器登入完成後，複製網址列中含 code= 的完整網址再貼上。";
@@ -106,8 +115,8 @@ export class RouterLaneService {
   private stopWaitTimer: (() => void) | undefined;
   private status: RouterLaneStatus = "idle";
   private detail = IDLE_DETAIL;
-  private classLabel?: string;
-  private expiresAt?: string;
+  /** Student ID Token fields of the current connection, for display. */
+  private identity: StudentIdentity | undefined;
   private readonly unsupportedHost: boolean;
 
   constructor(
@@ -166,11 +175,13 @@ export class RouterLaneService {
   getView(): RouterLaneView {
     const blocked = this.unsupportedHost;
     const awaiting = this.status === "awaiting_sign_in";
+    const classLabel = classLabelOf(this.identity);
+    const expiresAt = this.identity?.expiresAt;
     return {
       status: this.status,
       detail: this.detail,
-      ...(this.classLabel ? { classLabel: this.classLabel } : {}),
-      ...(this.expiresAt ? { expiresAt: this.expiresAt } : {}),
+      ...(classLabel ? { classLabel } : {}),
+      ...(expiresAt ? { expiresAt } : {}),
       canConnect:
         !blocked && (this.status === "idle" || this.status === "error"),
       canCancel: !blocked && awaiting,
@@ -192,7 +203,10 @@ export class RouterLaneService {
     this.stopTimer();
     this.pending = pending;
     this.status = "awaiting_sign_in";
-    this.detail = AWAITING_DETAIL;
+    this.detail =
+      (this.options.uriScheme || "").toLowerCase() === "vscode"
+        ? AWAITING_DETAIL
+        : AWAITING_PASTE_ONLY_DETAIL;
     const startTimer = this.options.startTimer ?? defaultStartTimer;
     this.stopWaitTimer = startTimer(() => {
       if (this.pending === pending && this.status === "awaiting_sign_in") {
@@ -238,6 +252,8 @@ export class RouterLaneService {
       }
       return { needsReload: false };
     }
+    // An error callback without state also lands here: anyone can craft such a
+    // URL, so it must not end this connection.
     if (callback.state !== pending.state) {
       // Keep waiting: a stray or stale redirect must not end this connection.
       this.detail = STATE_MISMATCH_DETAIL;
@@ -262,14 +278,9 @@ export class RouterLaneService {
         clientId: EXTENSION_OAUTH_CLIENT_ID,
       });
       const identity = readStudentIdToken(tokens.id_token) ?? {};
-      let sessionModels: ChatLanguageModelProvider[] | undefined;
-      try {
-        sessionModels = await this.client.fetchChatLanguageModelsTemplate(
-          tokens.access_token,
-        );
-      } catch {
-        sessionModels = undefined;
-      }
+      const sessionModels = await this.fetchSessionModelsOrSkip(
+        tokens.access_token,
+      );
       return await this.applyConnection(
         tokens.access_token,
         identity,
@@ -304,8 +315,7 @@ export class RouterLaneService {
       });
       await this.options.connectionStore?.clear();
       this.pending = undefined;
-      this.classLabel = undefined;
-      this.expiresAt = undefined;
+      this.identity = undefined;
       this.status = "idle";
       this.detail =
         "已清除課堂連線。請按右下角「重新啟動」；若要再連線請再按「連線」。";
@@ -362,14 +372,7 @@ export class RouterLaneService {
     const key = await this.options.secretStore.get(this.apiKeySecretKey());
     if (isPlainClassroomApiKey(key)) {
       if (this.status === "idle") {
-        const stored = await this.options.connectionStore?.get();
-        const label = stored?.classLabel;
-        if (typeof label === "string" && label.trim()) {
-          this.classLabel = label.trim();
-        }
-        if (typeof stored?.expiresAt === "string") {
-          this.expiresAt = stored.expiresAt;
-        }
+        this.identity = await this.options.connectionStore?.get();
         this.status = "ready";
         this.detail = classroomApiKeyReadyDetail();
         this.emit();
@@ -408,14 +411,8 @@ export class RouterLaneService {
       extensionId: this.options.extensionId,
     });
 
-    this.classLabel =
-      [identity.className, identity.sessionName].filter(Boolean).join(" · ") ||
-      undefined;
-    this.expiresAt = identity.expiresAt;
-    await this.options.connectionStore?.set({
-      ...(this.classLabel ? { classLabel: this.classLabel } : {}),
-      ...identity,
-    });
+    this.identity = identity;
+    await this.options.connectionStore?.set(identity);
     this.status = "ready";
     this.detail = classroomApiKeyReadyDetail();
     this.emit();
@@ -423,6 +420,20 @@ export class RouterLaneService {
       needsReload: sessionModels !== undefined,
       classroomModelId: firstClassroomModelId(sessionModels),
     };
+  }
+
+  /**
+   * The Session Model Allowlist for a new key. A failed GET keeps the key and
+   * skips the BYOK write (undefined).
+   */
+  private async fetchSessionModelsOrSkip(
+    apiKey: string,
+  ): Promise<ChatLanguageModelProvider[] | undefined> {
+    try {
+      return await this.client.fetchChatLanguageModelsTemplate(apiKey);
+    } catch {
+      return undefined;
+    }
   }
 
   /** Back to not connected, with a short reason. */
