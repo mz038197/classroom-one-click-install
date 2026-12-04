@@ -15,14 +15,11 @@ type WebviewInbound =
   | { type: "installSelectedEnv" }
   | { type: "toggleEnv"; toolId: EnvironmentToolId }
   | { type: "runAction"; actionId: string }
-  | { type: "setInviteCode"; inviteCode: string }
-  | { type: "setNickname"; nickname: string }
-  | { type: "routerSignIn" }
   | { type: "routerConnect" }
-  | { type: "routerRedeem" }
+  | { type: "routerCancel" }
+  | { type: "routerPasteUrl"; raw: string }
   | { type: "routerClear" }
   | { type: "routerCopyApiKey" }
-  | { type: "routerHandoffPaste"; raw: string }
   | { type: "retryRemoteCatalog" }
   | { type: "copySnippet"; snippetId: string };
 
@@ -41,12 +38,11 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
       installSelectedEnv: () => Promise<void>;
       toggleEnv: (toolId: EnvironmentToolId) => Promise<void>;
       runAction: (actionId: string) => Promise<void>;
-      routerSignIn: () => Promise<void>;
       routerConnect: () => Promise<void>;
-      routerRedeem: () => Promise<void>;
+      routerCancel: () => Promise<void>;
+      routerPasteUrl: (raw: string) => Promise<void>;
       routerClear: () => Promise<void>;
       routerCopyApiKey: () => Promise<void>;
-      routerHandoffPaste: (raw: string) => Promise<void>;
       retryRemoteCatalog: () => Promise<void>;
       copySnippet: (snippetId: string) => Promise<void>;
     },
@@ -116,35 +112,22 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider {
           await this.handlers.runAction(msg.actionId);
         }
         return;
-      case "setInviteCode":
-        if (typeof msg.inviteCode === "string") {
-          this.routerLane.setInviteCode(msg.inviteCode);
-        }
-        return;
-      case "setNickname":
-        if (typeof msg.nickname === "string") {
-          this.routerLane.setNickname(msg.nickname);
-        }
-        return;
-      case "routerSignIn":
-        await this.handlers.routerSignIn();
-        return;
       case "routerConnect":
         await this.handlers.routerConnect();
         return;
-      case "routerRedeem":
-        await this.handlers.routerRedeem();
+      case "routerCancel":
+        await this.handlers.routerCancel();
+        return;
+      case "routerPasteUrl":
+        if (typeof msg.raw === "string") {
+          await this.handlers.routerPasteUrl(msg.raw);
+        }
         return;
       case "routerClear":
         await this.handlers.routerClear();
         return;
       case "routerCopyApiKey":
         await this.handlers.routerCopyApiKey();
-        return;
-      case "routerHandoffPaste":
-        if (typeof msg.raw === "string") {
-          await this.handlers.routerHandoffPaste(msg.raw);
-        }
         return;
       case "retryRemoteCatalog":
         await this.handlers.retryRemoteCatalog();

@@ -15,7 +15,9 @@
   };
   /** Accordion: only one Lesson Snippet is expanded at a time. */
   let expandedSnippetId = null;
-  /** Survive full re-render while typing Invite Code / Classroom Nickname. */
+  /** Pasted browser URL survives a full re-render while the student waits. */
+  let pasteUrlDraft = "";
+  /** Survive full re-render while typing in the paste-URL field. */
   let fieldCaret = { id: "", start: 0, end: 0 };
   let restoreFieldCaret = false;
 
@@ -234,17 +236,14 @@
     const router = vm.router || {
       status: "idle",
       statusLabel: "尚未設定",
-      inviteCode: "",
-      nickname: "",
       detail: "",
-      showPasteUi: false,
-      showNicknameField: false,
-      canOpenSignIn: false,
-      canRedeem: false,
-      canNicknameRedeem: false,
-      signInLabel: "連線登入",
+      canConnect: false,
+      canCancel: false,
+      showPasteUrl: false,
       connectLabel: "連線",
-      redeemLabel: "貼上並完成連線",
+      cancelLabel: "取消",
+      pasteUrlLabel: "貼上瀏覽器網址",
+      submitPasteUrlLabel: "完成連線",
     };
     const routerHead = laneHeader("router", "課堂連線", null);
     const routerBody = el("div", { className: "lane-body" });
@@ -260,114 +259,69 @@
       );
     }
     routerBody.appendChild(routerDetailRow(router));
-    const inviteField = el(
-      "div",
-      { className: "field" },
-      el("label", { text: "邀請碼", for: "invite-code" }),
-      el("input", {
-        id: "invite-code",
-        type: "text",
-        value: router.inviteCode || "",
-        placeholder: "老師提供的邀請碼",
-        autocomplete: "off",
-        oninput: (ev) => {
-          rememberCaret(ev);
-          if (ev.isComposing) {
-            return;
-          }
-          const value = ev.target && ev.target.value != null ? String(ev.target.value) : "";
-          vscode.postMessage({ type: "setInviteCode", inviteCode: value });
-        },
-        oncompositionend: (ev) => {
-          rememberCaret(ev);
-          const value = ev.target && ev.target.value != null ? String(ev.target.value) : "";
-          vscode.postMessage({ type: "setInviteCode", inviteCode: value });
-        },
-      }),
-    );
-    routerBody.appendChild(inviteField);
-    const showNicknameField = !!router.showNicknameField;
-    if (showNicknameField) {
+    const showPasteUrl = !!router.showPasteUrl;
+    if (!showPasteUrl) {
+      pasteUrlDraft = "";
+    }
+    if (showPasteUrl) {
       routerBody.appendChild(
         el(
           "div",
           { className: "field" },
-          el("label", { text: "課堂暱稱", for: "classroom-nickname" }),
-          el("input", {
-            id: "classroom-nickname",
-            type: "text",
-            value: router.nickname || "",
-            placeholder: "同一個班裡專用的暱稱",
-            autocomplete: "off",
+          el("label", {
+            text: router.pasteUrlLabel || "貼上瀏覽器網址",
+            for: "paste-browser-url",
+          }),
+          el("textarea", {
+            id: "paste-browser-url",
+            placeholder: "瀏覽器沒有回到 VS Code 時，複製網址列的完整網址貼到這裡",
             oninput: (ev) => {
               rememberCaret(ev);
-              if (ev.isComposing) {
-                return;
-              }
-              const value =
+              pasteUrlDraft =
                 ev.target && ev.target.value != null ? String(ev.target.value) : "";
-              vscode.postMessage({ type: "setNickname", nickname: value });
-            },
-            oncompositionend: (ev) => {
-              rememberCaret(ev);
-              const value =
-                ev.target && ev.target.value != null ? String(ev.target.value) : "";
-              vscode.postMessage({ type: "setNickname", nickname: value });
             },
           }),
         ),
       );
-    }
-    const showPasteUi = !!router.showPasteUi;
-    if (showPasteUi) {
-      const pasteField = el(
-        "div",
-        { className: "field" },
-        el("label", { text: "一次性貼碼（深連結失敗時）", for: "handoff-paste" }),
-        el("textarea", {
-          id: "handoff-paste",
-          placeholder: "從瀏覽器複製貼碼到這裡",
-        }),
-      );
-      routerBody.appendChild(pasteField);
+      const pasteNode = routerBody.querySelector("#paste-browser-url");
+      if (pasteNode instanceof HTMLTextAreaElement) {
+        pasteNode.value = pasteUrlDraft;
+      }
     }
     const routerActions = el("div", { className: "row-actions" });
-    if (showNicknameField) {
-      const connectBtn = el("button", {
+    if (router.canConnect) {
+      routerActions.appendChild(
+        el("button", {
+          className: "primary",
+          type: "button",
+          text: router.connectLabel || "連線",
+          onclick: () => vscode.postMessage({ type: "routerConnect" }),
+        }),
+      );
+    }
+    if (showPasteUrl) {
+      const submitBtn = el("button", {
         className: "primary",
         type: "button",
-        text: router.connectLabel || "連線",
-        onclick: () => vscode.postMessage({ type: "routerConnect" }),
-      });
-      connectBtn.disabled = !router.canNicknameRedeem;
-      routerActions.appendChild(connectBtn);
-    }
-    const signInBtn = el("button", {
-      className: showNicknameField ? "secondary" : "primary",
-      type: "button",
-      text: router.signInLabel || (showNicknameField ? "使用 Google 登入" : "連線登入"),
-      onclick: () => vscode.postMessage({ type: "routerSignIn" }),
-    });
-    signInBtn.disabled = !router.canOpenSignIn;
-    routerActions.appendChild(signInBtn);
-    if (showPasteUi) {
-      const redeemBtn = el("button", {
-        className: "secondary",
-        type: "button",
-        text: router.redeemLabel || "貼上並完成連線",
+        text: router.submitPasteUrlLabel || "完成連線",
         onclick: () => {
-          const paste = document.getElementById("handoff-paste");
-          const pasteValue =
-            paste instanceof HTMLTextAreaElement ? paste.value.trim() : "";
-          if (pasteValue) {
-            vscode.postMessage({ type: "routerHandoffPaste", raw: pasteValue });
-          } else {
-            vscode.postMessage({ type: "routerRedeem" });
+          const raw = pasteUrlDraft.trim();
+          if (raw) {
+            vscode.postMessage({ type: "routerPasteUrl", raw });
           }
         },
       });
-      redeemBtn.disabled = !router.canRedeem;
-      routerActions.appendChild(redeemBtn);
+      routerActions.appendChild(submitBtn);
+    }
+    if (router.canCancel) {
+      routerActions.appendChild(
+        el("button", {
+          className: "secondary",
+          type: "button",
+          text: router.cancelLabel || "取消",
+          onclick: () => vscode.postMessage({ type: "routerCancel" }),
+        }),
+      );
     }
     if (router.canClear) {
       const clearBtn = el("button", {
