@@ -1,6 +1,6 @@
 # Router Lane uses the Authorization Page
 
-Status: accepted. Supersedes ADR 0003 and ADR 0013. See `vans_coding_router` ADR 0100.
+Status: accepted. Supersedes ADR 0003 and ADR 0013. See `vans_coding_router` ADR 0100. Amended by `vans_coding_router` ADR 0109 (VC-177): the scope is now `openid student key`.
 
 The Router Lane had an Invite Code field, a Classroom Nickname field, and a secondary Google button with Sign-in Handoff and a paste code. It now has one「連線」button. The button opens the router's Authorization Page as the public OAuth Client `vans-classroom-extension`, with PKCE and the scope `openid classroom`. The redirect URI is `vscode://vans-coding.vans-classroom-install/oauth/callback`. The student types the Invite Code there and picks Nickname Redeem or Google. The extension exchanges the code for the Classroom API Key and a Student ID Token, then runs BYOK Setup as before.
 

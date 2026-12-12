@@ -4,7 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 export const EXTENSION_OAUTH_CLIENT_ID = "vans-classroom-extension";
 export const EXTENSION_OAUTH_REDIRECT_URI =
   "vscode://vans-coding.vans-classroom-install/oauth/callback";
-export const EXTENSION_OAUTH_SCOPE = "openid classroom";
+export const EXTENSION_OAUTH_SCOPE = "openid student key";
 
 export type PendingAuthorization = {
   state: string;

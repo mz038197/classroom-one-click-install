@@ -20,7 +20,7 @@ describe("createRouterPortalClient authorization code exchange", () => {
           access_token: "vcr_sk_x",
           token_type: "Bearer",
           expires_in: 3600,
-          scope: "openid classroom",
+          scope: "openid student key",
           refresh_token: "r",
           id_token: "a.b.c",
         }),

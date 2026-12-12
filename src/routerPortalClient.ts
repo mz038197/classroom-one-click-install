@@ -1,6 +1,6 @@
 import type { ChatLanguageModelProvider } from "./byokSetup";
 
-/** Router `/oauth/token` answer for `openid classroom`. */
+/** Router `/oauth/token` answer for `openid student key`. */
 export type AuthorizationCodeTokens = {
   /** The Classroom API Key. */
   access_token: string;
