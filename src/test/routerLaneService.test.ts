@@ -87,7 +87,7 @@ function tokensFor(
     access_token: apiKey,
     token_type: "Bearer",
     expires_in: 3600,
-    scope: "openid classroom",
+    scope: "openid student key",
     refresh_token: "refresh-should-not-be-stored",
     id_token: studentIdToken(claims),
   };
@@ -151,7 +151,7 @@ describe("RouterLaneService", () => {
     assert.equal(url.searchParams.get("response_type"), "code");
     assert.equal(url.searchParams.get("client_id"), "vans-classroom-extension");
     assert.equal(url.searchParams.get("redirect_uri"), REDIRECT_URI);
-    assert.equal(url.searchParams.get("scope"), "openid classroom");
+    assert.equal(url.searchParams.get("scope"), "openid student key");
     assert.equal(url.searchParams.get("code_challenge_method"), "S256");
     assert.match(url.searchParams.get("code_challenge") ?? "", /^[A-Za-z0-9_-]{43}$/);
     assert.ok((url.searchParams.get("state") ?? "").length >= 16);
